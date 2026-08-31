@@ -39,8 +39,8 @@ function namedTokens(d) {
   return out
 }
 
-// Defensive: a hand-edited registry must never break the bar. Anything malformed is
-// dropped rather than thrown, and the panel reports the count it actually understood.
+// Defensive: a hand-edited registry must never break the bar. A malformed entry is dropped
+// rather than thrown — silently, so a bad edit costs you one device, not the widget.
 function parse(text) {
   var out = []
   var doc

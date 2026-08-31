@@ -229,11 +229,39 @@ Item {
     }
     var item = core.queue[0]
     core.queue = core.queue.slice(1)
+    // A device whose host just failed to answer gets skipped rather than waited on. On a
+    // desk where every device is independent, waiting out each dead one's full timeout
+    // delays the live ones for nothing.
+    if (item.dev.host && core.hostUp[item.dev.host] === false) {
+      core.sendFinished(item.dev.name, false)
+      Qt.callLater(core.step)
+      return
+    }
     var cmd = Devices.argv(item.dev, item.hex, core.hostIp, core.palette)
     if (!cmd) { core.step(); return }
     core.sendingName = item.dev.name
     sendProc.command = cmd
     sendProc.running = true
+    sendWatchdog.restart()
+  }
+
+  // onExited is the only thing that advances the queue, and a process that fails to START
+  // never emits it — which would leave `sending` true and the queue silently dead for every
+  // device, permanently. Longer than curl's -m 4 and exec's timeout 15, so it only fires
+  // when something has genuinely gone wrong rather than merely slow.
+  property bool abandoned: false
+  Timer {
+    id: sendWatchdog
+    interval: 20000
+    onTriggered: {
+      if (sendProc.running) {
+        core.abandoned = true
+        sendProc.signal(9)          // its exit will advance the queue the normal way
+      } else {
+        core.sendFinished(core.sendingName, false)
+        core.step()
+      }
+    }
   }
 
   // Sends are strictly sequential, so exactly one process object is ever in flight —
@@ -242,7 +270,9 @@ Item {
   Process {
     id: sendProc
     onExited: function (code) {
-      core.sendFinished(core.sendingName, code === 0)
+      sendWatchdog.stop()
+      core.sendFinished(core.sendingName, code === 0 && !core.abandoned)
+      core.abandoned = false
       Qt.callLater(core.step)
     }
   }
