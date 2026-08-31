@@ -118,8 +118,6 @@ function applyThemeColors(devices, rawDoc, themeName) {
 
 // ---- theme palette ----
 
-/// Build {name: "rrggbb"} from the border colour plus the theme's colors.toml, so a
-/// device can follow any colour the theme actually defines.
 /// Built from `omarchy-theme-color --all`, the shell's OWN resolver, rather than parsing
 /// colors.toml here. That matters on a stock install: it resolves legacy ANSI-only themes
 /// (color0..color15), aliases bg/fg to background/foreground, and derives colours a theme
@@ -194,7 +192,7 @@ function hostsOf(devices) {
   return out
 }
 
-/// Parses `getent hosts` output ("192.168.1.205  lamp-bridge.local") into {name: ip}.
+/// Parses `getent hosts` output ("192.0.2.10  lamp-bridge.local") into {name: ip}.
 function parseHosts(text) {
   var map = {}
   var lines = String(text).split("\n")

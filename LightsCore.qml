@@ -56,6 +56,10 @@ Item {
 
   function load() { loadProc.running = true }
 
+  /// Re-derive the device list from the document already in memory. The panel edits rawDoc
+  /// and calls this rather than assigning core.devices itself.
+  function refreshFromDoc() { core.devices = core.reparse(JSON.stringify(core.rawDoc)) }
+
   /// Parse the registry and lay this theme's remembered arrangement over it.
   function reparse(text) {
     return Devices.applyThemeColors(Devices.parse(text), core.rawDoc, core.themeName)

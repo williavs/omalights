@@ -154,7 +154,7 @@ Panel {
   }
   function commit() {
     core.persist()
-    core.devices = core.reparse(JSON.stringify(core.rawDoc))
+    core.refreshFromDoc()
   }
 
   // Colours are recorded against the CURRENT theme, so each theme keeps its own
