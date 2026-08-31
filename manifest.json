@@ -9,7 +9,6 @@
     "service",
     "bar-widget"
   ],
-  "keepLoaded": true,
   "entryPoints": {
     "service": "Main.qml",
     "barWidget": "Panel.qml"
