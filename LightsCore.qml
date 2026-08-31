@@ -172,9 +172,8 @@ Item {
       "_", JSON.stringify(core.rawDoc, null, 2), core.registryPath]
     writeProc.running = true
   }
-  // A write that fails — full disk, read-only home, bad permissions — used to be entirely
-  // silent: the panel would show your new colour, nothing would reach the file, and you
-  // would only find out on the next restart.
+  // A failed write must be visible: otherwise the panel shows a colour that never reached
+  // the file, and you find out on the next restart.
   Process {
     id: writeProc
     onExited: function (code) { if (code !== 0) core.writeFailed() }

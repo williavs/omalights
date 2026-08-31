@@ -49,8 +49,8 @@ Column {
     width: parent.width
     height: Style.space(21)
 
-    // Hover only. Pausing used to live on the row, but a whole-row click is an invisible
-    // gesture for a destructive-looking action; it has its own icon now.
+    // Hover only. Pausing has its own icon: a whole-row click is an invisible gesture for a
+    // destructive-looking action.
     MouseArea {
       id: rowHover
       anchors.fill: parent

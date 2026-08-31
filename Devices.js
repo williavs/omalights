@@ -1,21 +1,8 @@
 .pragma library
 
-// A light is a NAME plus WHERE TO SEND THE COLOUR. That is the whole model.
-//
-//   {"name": "Living room", "url": "http://host/api", "body": "{\"rgb\":[{r},{g},{b}]}"}
-//   {"name": "Keyboard",    "exec": ["theme-keyboard", "{color}"]}
-//   {"name": "Alert strip", "url": "...", "color": "red"}
-//
-// url without body -> GET, url with body -> POST. exec runs a command directly.
-// {color} {r} {g} {b} are substituted in url, body and every exec argument.
-//
-// "color" picks WHICH colour of the theme this light follows: any key in the theme's
-// colors.toml (accent, red, magenta, foreground, background, ...) or "border", the
-// window border colour, which is the default and what the desk has always used.
-//
-// The plugin deliberately knows nothing about Bluetooth, Hue, WLED or Home Assistant:
-// anything reachable over HTTP or a shell command is already supported, and the
-// integrations those projects maintain are far better than any we would write.
+// Pure registry logic: parse devices.json, resolve a device's colour, build the argv that
+// drives it. No QML and no I/O, so it is the same code for the panel and the service.
+// The config format is documented in README.md — do not restate it here, it drifts.
 
 /// {color}/{r}/{g}/{b} are the colour this light was assigned. Every other key in the
 /// theme is also available by name — {background}, {foreground}, {accent}, {red} … — so a

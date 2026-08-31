@@ -57,10 +57,9 @@ Item {
 
   // ---- lock ----
   //
-  // The lock animation is a COMMAND THE USER CONFIGURES, not a hardcoded path. It used to
-  // point at a script in one person's ~/.local/bin while the manifest advertised "Dim on
-  // lock" as a setting — so anyone else toggled a switch wired to a binary they did not
-  // have. Absent `lockCommand`, locking simply does nothing.
+  // A command the user configures, never a hardcoded path — a path in one person's
+  // ~/.local/bin is a switch wired to a binary nobody else has. Absent `lockCommand`,
+  // locking does nothing.
   readonly property var lockCommand:
     (core.rawDoc && Array.isArray(core.rawDoc.lockCommand)) ? core.rawDoc.lockCommand : []
 
