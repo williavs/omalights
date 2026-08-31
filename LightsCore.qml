@@ -112,8 +112,11 @@ Item {
 
   /// A .local lookup costs ~5s on EVERY call (measured: 5.02s by name, 0.11s by IP; there
   /// is no OS-level cache), so each host is resolved once and the IP is substituted in.
+  property var pendingHosts: []
+
   function resolveHosts() {
     var want = Devices.hostsOf(core.devices).filter(function (h) { return !core.hostIp[h] })
+    core.pendingHosts = want
     if (want.length === 0) { core.probeHosts(); return }
     hostProc.command = ["sh", "-c", 'for h in "$@"; do getent hosts "$h" & done; wait', "_"]
       .concat(want)
@@ -129,6 +132,16 @@ Item {
         for (var k in core.hostIp) merged[k] = core.hostIp[k]
         for (var j in found) merged[j] = found[j]
         core.hostIp = merged
+
+        // A name that did not resolve is already proven unreachable — measured, a failing
+        // .local lookup costs 10s. Waiting for the probe to say so too would leave a dead
+        // device showing as healthy for that whole window on every panel open.
+        var down = ({})
+        for (var d in core.hostUp) down[d] = core.hostUp[d]
+        for (var w = 0; w < core.pendingHosts.length; w++)
+          if (!merged[core.pendingHosts[w]]) down[core.pendingHosts[w]] = false
+        core.hostUp = down
+
         core.probeHosts()
       }
     }
