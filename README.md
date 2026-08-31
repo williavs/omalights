@@ -9,6 +9,24 @@ keyboards, LED matrices, e-ink displays — takes a colour from that theme.
 
 ![The panel](preview.png)
 
+## Install
+
+```bash
+omarchy plugin add https://github.com/williavs/omalights --enable
+```
+
+If the icon does not appear in your bar, place it:
+
+```bash
+omarchy bar put io.github.williavs.theme-lights
+```
+
+Open the panel and it writes a starter `devices.json` with one example of each way to reach
+a device — all paused, so nothing runs until you say so.
+
+Update later with `omarchy plugin update io.github.williavs.theme-lights`, remove with
+`omarchy plugin remove io.github.williavs.theme-lights`.
+
 ## Before you paste someone else's config
 
 **An `exec` entry runs a command on your machine every time the theme changes.** Plugins share
