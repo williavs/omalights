@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "id": "io.github.williavs.theme-lights",
+  "name": "Omalights",
+  "version": "1.0.0",
+  "author": "willy",
+  "description": "Broadcasts the active theme's colours to every device in devices.json — any HTTP endpoint or shell command (Home Assistant, WLED, Hue, ESP32 bridges, keyboards, e-ink boards)",
+  "kinds": [
+    "service",
+    "bar-widget"
+  ],
+  "keepLoaded": true,
+  "entryPoints": {
+    "service": "Main.qml",
+    "barWidget": "Panel.qml"
+  },
+  "barWidget": {
+    "displayName": "Omalights",
+    "description": "Every device in devices.json serves the theme; flash one to identify it",
+    "category": "Desk",
+    "allowMultiple": false
+  }
+}

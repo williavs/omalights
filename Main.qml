@@ -1,0 +1,121 @@
+import QtQuick
+import Quickshell
+import Quickshell.Io
+import qs.Commons
+
+// Headless service: broadcast the theme's colours whenever the theme changes, and hand the
+// keyboard to the lock animation while the session is locked.
+//
+//  - Color.accent changes at the `applyTheme` IPC (START of omarchy-theme-set)
+//  - lock state: the lock plugin's service exposes `locked`; we bind to it via
+//    shell.serviceFor() when reachable, else poll the documented `omarchy-shell lock
+//    isLocked` IPC every 2s. Locked -> lock-lights runs until unlock (SIGTERM restores).
+//
+// Reading the registry, resolving hosts and pushing colours all live in LightsCore, which
+// the panel shares.
+Item {
+  id: root
+  property bool armed: false
+  property string lastAccent: ""
+  property bool locked: false
+  readonly property string home: Quickshell.env("HOME")
+
+  function log(m) {
+    Quickshell.execDetached(["sh", "-c",
+      "echo \"$(date +%T) " + m + "\" >> " + root.home + "/.cache/theme-lights-plugin.log"])
+  }
+
+  // A load is also how the host cache is warmed at startup, which must NOT drive the
+  // lights: re-broadcasting on every shell restart would repaint the e-ink board each time.
+  property bool pendingBroadcast: false
+
+  LightsCore {
+    id: core
+    // Re-read on every broadcast, so a light added by hand (or by the user's coding agent)
+    // takes effect on the next theme change with no reload.
+    onLoaded: {
+      if (!root.pendingBroadcast) return
+      root.pendingBroadcast = false
+      root.log("broadcast -> " + core.devices.length + " lights")
+      core.enqueueFollowers(true)
+    }
+    onSendFinished: function (name, ok) { if (!ok) root.log("  " + name + " FAILED") }
+  }
+
+  Connections {
+    target: Color
+    function onAccentChanged() {
+      var a = String(Color.accent)
+      if (!root.armed) { root.armed = true; root.lastAccent = a; return }
+      if (a === root.lastAccent) return
+      root.lastAccent = a
+      // A theme switch mid-broadcast replaces the pending queue rather than interleaving.
+      root.pendingBroadcast = true
+      core.load()
+    }
+  }
+
+  // ---- lock ----
+  //
+  // The lock animation is a COMMAND THE USER CONFIGURES, not a hardcoded path. It used to
+  // point at a script in one person's ~/.local/bin while the manifest advertised "Dim on
+  // lock" as a setting — so anyone else toggled a switch wired to a binary they did not
+  // have. Absent `lockCommand`, locking simply does nothing.
+  readonly property var lockCommand:
+    (core.rawDoc && Array.isArray(core.rawDoc.lockCommand)) ? core.rawDoc.lockCommand : []
+
+  Process { id: lockCanvas }
+
+  onLockedChanged: {
+    log("locked=" + locked)
+    if (root.lockCommand.length === 0) return
+    if (locked) {
+      if (!lockCanvas.running) { lockCanvas.command = root.lockCommand; lockCanvas.running = true }
+    } else if (lockCanvas.running) {
+      lockCanvas.signal(15)
+    }
+  }
+
+  // Resolved with retries, NOT once at creation. As a readonly one-shot this silently bound
+  // to null whenever the lock plugin happened to load after this one — which the rename
+  // caused by moving this plugin earlier in the alphabet. The poll below still works, so the
+  // regression was invisible; it just costs a subprocess every 2s forever.
+  property var lockSvc: null
+
+  Timer {
+    interval: 500
+    repeat: true
+    running: root.lockSvc === null && tries < 20
+    property int tries: 0
+    onTriggered: {
+      tries++
+      if (typeof shell !== "undefined" && shell && shell.serviceFor)
+        root.lockSvc = shell.serviceFor("willy.lock")
+      if (root.lockSvc) root.log("lockSvc resolved after " + tries + " tries")
+    }
+  }
+  Connections {
+    target: root.lockSvc
+    ignoreUnknownSignals: true
+    function onLockedChanged() { root.locked = root.lockSvc.locked }
+  }
+
+  Process {
+    id: lockPoll
+    command: ["omarchy-shell", "lock", "isLocked"]
+    stdout: StdioCollector { onStreamFinished: root.locked = (String(text).trim() === "true") }
+  }
+  Timer {
+    interval: 2000; running: root.lockSvc === null; repeat: true
+    onTriggered: if (!lockPoll.running) lockPoll.running = true
+  }
+
+  Component.onCompleted: {
+    root.armed = true
+    root.lastAccent = String(Color.accent)
+    log("loaded lockSvc=" + (root.lockSvc ? "service" : "null->poll"))
+    if (root.lockSvc) root.locked = root.lockSvc.locked
+    // Warm the host cache at startup so the FIRST theme change is already fast.
+    core.load()
+  }
+}
