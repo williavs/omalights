@@ -127,10 +127,13 @@ Panel {
     // Every write re-reads the file first, so an edit made while the panel is open — the
     // documented way to add hardware — is not clobbered by the next click.
     onLoaded: {
-      if (!root.pendingMutation) return
-      var fn = root.pendingMutation
-      root.pendingMutation = null
+      if (root.pendingMutations.length === 0) return
+      var fn = root.pendingMutations[0]
+      root.pendingMutations = root.pendingMutations.slice(1)
       fn()
+      // Each queued edit gets its own fresh read, so it applies to the file as it is now
+      // rather than to whatever the previous edit assumed.
+      if (root.pendingMutations.length > 0) core.load()
     }
   }
 
@@ -145,8 +148,14 @@ Panel {
   //
   // Devices are re-found by NAME after the reload: the file may have gained or lost entries
   // since the click, and an index would then point at the wrong light.
-  property var pendingMutation: null
-  function mutate(fn) { root.pendingMutation = fn; core.load() }
+  // A QUEUE, not a single slot. Two edits arriving before the in-flight reload resolves —
+  // trivial from a script hitting the IPC verbs back to back — would otherwise drop the
+  // first one silently.
+  property var pendingMutations: []
+  function mutate(fn) {
+    root.pendingMutations = root.pendingMutations.concat([fn])
+    if (root.pendingMutations.length === 1) core.load()
+  }
   function indexOfName(name) {
     for (var i = 0; i < core.devices.length; i++)
       if (core.devices[i].name === name) return i
@@ -276,7 +285,15 @@ Panel {
     }
   }
 
-  Connections { target: Color; function onAccentChanged() { refreshTimer.restart() } }
+  // Only while the panel is actually on screen. The service holds its own LightsCore and
+  // does the broadcasting; an unconditional refresh here meant every theme change ran a
+  // second full reload — registry, palette, host resolution, reachability probes — for a
+  // panel nobody was looking at.
+  Connections {
+    target: Color
+    enabled: root.opened
+    function onAccentChanged() { refreshTimer.restart() }
+  }
   Timer { id: refreshTimer; interval: 1200; onTriggered: core.load() }
   // bgTick also bumps on open so a wallpaper changed by anything else — the background
   // switcher, another session — is not shown stale here.

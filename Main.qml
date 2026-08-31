@@ -20,9 +20,13 @@ Item {
   property bool locked: false
   readonly property string home: Quickshell.env("HOME")
 
+  // The message goes in as an ARGUMENT, never concatenated into the script. Device names
+  // come from devices.json, and inside a double-quoted shell string $(...) still runs — so
+  // a device named `foo$(...)` executed its own name the moment that device failed to send.
   function log(m) {
     Quickshell.execDetached(["sh", "-c",
-      "echo \"$(date +%T) " + m + "\" >> " + root.home + "/.cache/theme-lights-plugin.log"])
+      'printf "%s %s\\n" "$(date +%T)" "$1" >> "$2"',
+      "_", String(m), root.home + "/.cache/theme-lights-plugin.log"])
   }
 
   // A load is also how the host cache is warmed at startup, which must NOT drive the
@@ -75,21 +79,29 @@ Item {
     }
   }
 
-  // Resolved with retries, NOT once at creation. As a readonly one-shot this silently bound
-  // to null whenever the lock plugin happened to load after this one — which the rename
-  // caused by moving this plugin earlier in the alphabet. The poll below still works, so the
-  // regression was invisible; it just costs a subprocess every 2s forever.
+  // NOTHING here runs unless a lockCommand is configured. Without one there is no lock
+  // behaviour to drive, so resolving a lock service or polling for lock state would be pure
+  // cost — and permanent cost on any machine where the service never resolves.
+  readonly property bool lockWanted: root.lockCommand.length > 0
+
+  // Resolved with retries rather than once at creation: a one-shot silently binds to null
+  // whenever the lock plugin loads after this one, which is decided by plugin load order.
   property var lockSvc: null
+
+  // The lock service has no fixed id — omarchy.lock is the stock one, and a user who cloned
+  // it to customise their lock screen has their own. Try the stock id first.
+  readonly property var lockServiceIds: ["omarchy.lock", "willy.lock"]
 
   Timer {
     interval: 500
     repeat: true
-    running: root.lockSvc === null && tries < 20
+    running: root.lockWanted && root.lockSvc === null && tries < 20
     property int tries: 0
     onTriggered: {
       tries++
       if (typeof shell !== "undefined" && shell && shell.serviceFor)
-        root.lockSvc = shell.serviceFor("willy.lock")
+        for (var i = 0; i < root.lockServiceIds.length && !root.lockSvc; i++)
+          root.lockSvc = shell.serviceFor(root.lockServiceIds[i])
       if (root.lockSvc) root.log("lockSvc resolved after " + tries + " tries")
     }
   }
@@ -104,8 +116,12 @@ Item {
     command: ["omarchy-shell", "lock", "isLocked"]
     stdout: StdioCollector { onStreamFinished: root.locked = (String(text).trim() === "true") }
   }
+  // Fallback for when no lock service could be resolved — and gated on lockWanted, or it
+  // would spawn a subprocess every 2s forever on every machine that has no lock command.
   Timer {
-    interval: 2000; running: root.lockSvc === null; repeat: true
+    interval: 2000
+    running: root.lockWanted && root.lockSvc === null
+    repeat: true
     onTriggered: if (!lockPoll.running) lockPoll.running = true
   }
 

@@ -155,12 +155,12 @@ Item {
   property var hostUp: ({})
 
   function probeHosts() {
-    var hosts = Devices.probeHostsOf(core.devices)
-    if (hosts.length === 0) return
-    var args = hosts.map(function (h) { return (core.hostIp[h] || h) + "|" + h })
+    var targets = Devices.probeTargetsOf(core.devices, core.hostIp)
+    if (targets.length === 0) return
+    var args = targets.map(function (t) { return t.url + "|" + t.host })
     probeProc.command = ["sh", "-c",
-      'for a in "$@"; do ip=${a%%|*}; name=${a#*|}; '
-      + 'if curl -s -m 2 -o /dev/null "http://$ip/"; then echo "$name up"; '
+      'for a in "$@"; do url=${a%%|*}; name=${a#*|}; '
+      + 'if curl -s -m 2 -o /dev/null "$url"; then echo "$name up"; '
       + 'else echo "$name down"; fi & done; wait', "_"].concat(args)
     probeProc.running = true
   }

@@ -74,6 +74,10 @@ function parse(text) {
       // Hostname for a URL target, so reachability can be probed without touching the
       // device's endpoint (which would change the colour it is showing).
       host: d.url ? ((String(d.url).match(/^https?:\/\/([^\/:]+)/) || [])[1] || "") : "",
+      // Scheme, host AND PORT. A probe has to hit the port the device actually serves:
+      // Home Assistant on :8123 answers nothing on 80, so probing the bare host marked
+      // this plugin's own bundled example as offline.
+      origin: d.url ? ((String(d.url).match(/^(https?:\/\/[^\/]+)/) || [])[1] || "") : "",
       // What this device RENDERS, in the user's words — "wallpaper", "icons", "bar logo".
       // Inference can only see which values a command reads, never what it draws with them,
       // so this is the one thing worth stating by hand.
@@ -171,6 +175,20 @@ function probeHostsOf(devices) {
     if (!h || seen[h]) continue
     seen[h] = true
     out.push(h)
+  }
+  return out
+}
+
+/// One probe target per distinct host: the URL to actually request (scheme, resolved IP,
+/// original port) paired with the host key the result is recorded under.
+function probeTargetsOf(devices, hostMap) {
+  var seen = {}
+  var out = []
+  for (var i = 0; i < devices.length; i++) {
+    var d = devices[i]
+    if (!d.host || !d.origin || seen[d.host]) continue
+    seen[d.host] = true
+    out.push({ host: d.host, url: applyHosts(d.origin, hostMap || {}) + "/" })
   }
   return out
 }
