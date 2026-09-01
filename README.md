@@ -3,9 +3,7 @@
 Your desk follows your desktop. Change the Omarchy theme and every device you own — lights,
 keyboards, LED matrices, e-ink displays — takes a colour from that theme.
 
-<!-- Drop a screen recording of a theme switch here (the room changing is the whole pitch).
-     Name it demo.gif in the repo root and this line renders it: -->
-<!-- ![Switching themes](demo.gif) -->
+![The room following the theme](demo.gif)
 
 ![The panel](preview.png)
 
