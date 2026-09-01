@@ -20,17 +20,10 @@ Item {
   property bool locked: false
   readonly property string home: Quickshell.env("HOME")
 
-  // The message goes in as an ARGUMENT, never concatenated into the script. Device names
-  // come from devices.json, and inside a double-quoted shell string $(...) still runs — so
-  // a device named `foo$(...)` executed its own name the moment that device failed to send.
-  // umask for the same reason persist() sets a mode: this is the plugin's other file, and a
-  // world-readable log of which devices exist and when they failed is not something to
-  // create by accident. It carries no URLs or credentials by design — only names and status.
-  function log(m) {
-    Quickshell.execDetached(["sh", "-c",
-      'umask 077; printf "%s %s\\n" "$(date +%T)" "$1" >> "$2"',
-      "_", String(m), root.home + "/.cache/theme-lights-plugin.log"])
-  }
+  // journald, not a file. A log written through `>>` to a fixed path was one more place a
+  // pre-planted symlink could turn into a write to an arbitrary user-owned file, and the shell
+  // already gives every plugin a log: `journalctl --user | grep theme-lights`.
+  function log(m) { console.log("[theme-lights] " + String(m)) }
 
   // A load is also how the host cache is warmed at startup, which must NOT drive the
   // lights: re-broadcasting on every shell restart would repaint the e-ink board each time.

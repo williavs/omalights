@@ -112,7 +112,9 @@ Item {
     // rather than from the registry, so this is consistency with the rule rather than a
     // live hole — but one shape, everywhere, is what makes the rule auditable.
     command: ["sh", "-c",
-      "head -c $1 -- \"$2\" 2>/dev/null; echo '@@P'; "
+      // Only a regular file is read. A planted FIFO would block this read forever and the
+      // plugin would simply never load; a planted symlink would read something else as config.
+      "{ [ ! -e \"$2\" ] || { [ ! -L \"$2\" ] && [ -f \"$2\" ]; }; } && head -c $1 -- \"$2\" 2>/dev/null; echo '@@P'; "
       + "omarchy-theme-color --all 2>/dev/null; echo '@@T'; "
       + "grep -m1 active_border_color -- \"$3/hyprland.lua\" 2>/dev/null"
       + " | grep -m1 -oE '#[0-9a-fA-F]{6}'; echo '@@N'; "
@@ -232,11 +234,18 @@ Item {
 
   // ---- write ----
 
-  /// Atomic, and private: a half-written registry would break the panel on its next open,
-  /// and this file can hold device credentials — a Home Assistant token in a URL or body is
-  /// the normal case, not an exotic one. So the directory is forced to 0700 and the file to
-  /// 0600 on every write, tightening them even if they already existed world-readable.
-  /// `umask 077` covers the temp file before it has a name; `mv` carries its mode across.
+  /// Atomic, private, and not redirectable. This file can hold device credentials — a Home
+  /// Assistant token in a URL or body is the normal case — and a plugin runs as the user, so
+  /// anything else running as the user could pre-plant a symlink or FIFO at a predictable temp
+  /// path and redirect or block the write. So:
+  ///   - the temp file is created by mktemp: O_EXCL, random name, 0600. Nothing can be waiting
+  ///     at a name that does not exist yet.
+  ///   - a symlink at the directory or the destination is refused rather than followed.
+  ///   - the final step is rename(2), which is atomic and replaces whatever inode is at the
+  ///     destination — it never writes through it.
+  ///   - the directory is forced to 0700 on every write, tightening one that already existed.
+  /// A shell cannot anchor to a directory descriptor, so the directory check and use are not
+  /// one operation; the window is the same user racing itself, which is the boundary here.
   function persist() {
     var doc = JSON.stringify(core.rawDoc, null, 2)
     // Never write back a document we refused to read (that would truncate the user's file),
@@ -246,8 +255,9 @@ Item {
       return
     }
     writeProc.command = ["sh", "-c",
-      'd=$(dirname "$2") && mkdir -p "$d" && chmod 700 "$d" && umask 077 && '
-      + 'printf %s "$1" > "$2".tmp && chmod 600 "$2".tmp && mv "$2".tmp "$2"',
+      'd=$(dirname "$2") && { [ ! -L "$d" ] && [ ! -L "$2" ] || exit 3; } && '
+      + 'mkdir -p "$d" && chmod 700 "$d" && umask 077 && '
+      + 't=$(mktemp "$d/.devices.XXXXXX") && printf %s "$1" > "$t" && mv -f -- "$t" "$2"',
       "_", doc, core.registryPath]
     writeProc.running = true
   }

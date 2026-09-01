@@ -19,8 +19,8 @@ If the icon does not appear in your bar, place it:
 omarchy bar put io.github.williavs.theme-lights
 ```
 
-Open the panel and it writes a starter `devices.json` with one example of each way to reach
-a device — all paused, so nothing runs until you say so.
+Open the panel once and it writes an empty `devices.json` with the config format documented
+inside it. Nothing is driven until you add a device.
 
 Update later with `omarchy plugin update io.github.williavs.theme-lights`, remove with
 `omarchy plugin remove io.github.williavs.theme-lights`.
@@ -28,10 +28,9 @@ Update later with `omarchy plugin update io.github.williavs.theme-lights`, remov
 ## What it needs
 
 Nothing you do not already have. Every command it runs is either part of Omarchy itself
-(`omarchy`, `omarchy-theme-color`, `omarchy notification send`) or guaranteed on any Arch
-system: `curl` is a dependency of `pacman`, `wl-clipboard` is in Omarchy's base package list,
-and the rest is coreutils and glibc. It deliberately does **not** use `notify-send` — libnotify
-is only pulled in by optional packages and can be missing on a minimal install.
+(`omarchy`, `omarchy-theme-color`) or guaranteed on any Arch system: `curl` is a dependency
+of `pacman`, `wl-clipboard` is in Omarchy's base package list, and the rest is coreutils and
+glibc. It writes no log file of its own — `journalctl --user | grep theme-lights` is the log.
 
 Its shell snippets contain no bashisms — `shellcheck -s sh` passes clean on every one — so a
 system where `/bin/sh` is not bash behaves identically. They do use `head -c`, which is a
@@ -40,7 +39,10 @@ busybox implements it too.
 
 The registry can hold a device credential — a Home Assistant token normally lives in the URL
 or body of an entry — so its directory is kept at `0700` and the file at `0600`, re-applied
-on every write.
+on every write. The write goes through a random `mktemp` file and an atomic rename, and a
+symlink at either the directory or the file is refused rather than followed — so if you manage
+that path with a symlinking dotfiles tool (stow, for instance), keep it a real directory; chezmoi
+copies and is fine.
 
 ## Before you paste someone else's config
 
