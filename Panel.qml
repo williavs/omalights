@@ -34,8 +34,11 @@ Panel {
   /// Set if the registry could not be written — a change you made did not persist.
   property bool registryUnwritable: false
 
-  /// Nothing is being driven yet, so the user is still setting up.
-  readonly property bool onboarding: haveDevices && followCount === 0
+  /// Nothing is being driven yet, so the user is still setting up — whether that is because
+  /// every device is paused or because there are none at all. It deliberately does NOT
+  /// require devices to exist: someone who emptied the registry is the person most in need
+  /// of the help, and gating on `haveDevices` hid it from exactly them.
+  readonly property bool onboarding: followCount === 0
 
   // Handing the job to the user's own agent instead of shipping a scanner. A scanner can
   // only recognise hardware someone anticipated; an agent can read a device's docs, handle
@@ -98,9 +101,13 @@ Panel {
   readonly property bool haveDevices: devices.length > 0
   readonly property int followCount: devices.filter(function (d) { return d.follow }).length
   /// A device is in trouble if its last send failed OR its host did not answer the probe.
+  /// Paused devices are excluded: nothing is being sent to them, so their reachability is
+  /// not a problem to report — a fresh install of paused examples announced "1 unreachable"
+  /// before the user had asked it to drive anything.
   readonly property int troubleCount: devices.filter(function (d) {
-    return root.results[d.name] === "fail"
-        || (d.host !== "" && core.hostUp[d.host] === false)
+    return d.follow
+        && (root.results[d.name] === "fail"
+            || (d.host !== "" && core.hostUp[d.host] === false))
   }).length
 
   // The theme defines near-black backgrounds too; offering those as lamp colours would just
@@ -656,9 +663,37 @@ Panel {
           }
         }
 
-        // Only while nothing is being driven yet. Once a device is actually serving the
-        // theme this disappears — at that point you would just talk to your agent directly,
-        // and a permanent button would be chrome.
+        // ---- empty state: a stranger's first launch must explain itself ----
+        // The header already says NO DEVICES YET, so this does not repeat it — it explains
+        // what a device is and where the file lives, then the block below offers the way in.
+        Column {
+          width: parent.width
+          spacing: Style.spacing.md
+          visible: !root.haveDevices
+
+          Text {
+            width: parent.width
+            wrapMode: Text.WordWrap
+            text: "A light is a name and somewhere to send the colour — any HTTP endpoint "
+                + "or shell command. Home Assistant, WLED, Hue and ESP32 bridges all work."
+            color: root.fg
+            opacity: 0.6
+            font.family: root.fontFamily
+            font.pixelSize: Style.font.caption
+          }
+          Text {
+            width: parent.width
+            wrapMode: Text.WrapAnywhere
+            text: "~/.config/io.github.williavs.theme-lights/devices.json"
+            color: Color.accent
+            font.family: root.fontFamily
+            font.pixelSize: Style.font.caption
+          }
+        }
+
+        // Only while nothing is being driven yet — every device paused, or none at all. Once
+        // one is actually serving the theme this disappears: at that point you would talk to
+        // your agent directly, and a permanent button would be chrome.
         Column {
           width: parent.width
           spacing: Style.spacing.sm
@@ -667,8 +702,11 @@ Panel {
           Text {
             width: parent.width
             wrapMode: Text.WordWrap
-            text: "Nothing is being driven yet. Those are examples — edit the file, or let "
+            text: root.haveDevices
+              ? "Nothing is being driven yet. Those are examples — edit the file, or let "
                 + "your coding agent work out the endpoint for your hardware and test it."
+              : "Let your coding agent work out the endpoint for your hardware and test it "
+                + "against the real device before writing anything."
             color: root.fg
             opacity: 0.6
             font.family: root.fontFamily
@@ -678,6 +716,19 @@ Panel {
             width: parent.width
             spacing: Style.spacing.lg
 
+            // The file is the product's real interface, and until a device exists the panel
+            // has nothing else to click — the header's file icon lives in the device list,
+            // which is hidden precisely when you need it most.
+            Button {
+              text: "Edit devices.json"
+              fontFamily: root.fontFamily
+              fontSize: Style.font.caption
+              foreground: root.fg
+              accent: "#" + root.borderHex
+              bordered: true
+              onClicked: Quickshell.execDetached(
+                ["omarchy", "launch", "config", "editor", core.registryPath])
+            }
             Button {
               text: "Set up with my agent"
               fontFamily: root.fontFamily
@@ -698,39 +749,6 @@ Panel {
               bordered: true
               onClicked: root.copyAgentPrompt()
             }
-          }
-        }
-
-        // ---- empty state: a stranger's first launch must explain itself ----
-        Column {
-          width: parent.width
-          spacing: Style.spacing.md
-          visible: !root.haveDevices
-
-          Text {
-            width: parent.width
-            text: "No devices yet"
-            color: root.fg
-            font.family: root.fontFamily
-            font.pixelSize: Style.font.subtitle
-          }
-          Text {
-            width: parent.width
-            wrapMode: Text.WordWrap
-            text: "A light is a name and somewhere to send the colour — any HTTP endpoint "
-                + "or shell command. Home Assistant, WLED, Hue and ESP32 bridges all work."
-            color: root.fg
-            opacity: 0.6
-            font.family: root.fontFamily
-            font.pixelSize: Style.font.caption
-          }
-          Text {
-            width: parent.width
-            wrapMode: Text.WrapAnywhere
-            text: "~/.config/io.github.williavs.theme-lights/devices.json"
-            color: Color.accent
-            font.family: root.fontFamily
-            font.pixelSize: Style.font.caption
           }
         }
 

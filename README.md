@@ -68,25 +68,23 @@ If it is reachable by an HTTP request or a shell command, it can follow your the
 
 ## First run
 
-The first time the panel opens it writes a starter `devices.json` containing one example of
-each way to reach a light — a Home Assistant call, a WLED call, and a shell command. All
-three are **paused**, so nothing is driven until you say so.
+The first time the panel opens it writes an empty `devices.json` with the whole config
+format documented inside it. **It ships no example devices on purpose.** An `exec` entry
+runs a command on your machine every time the theme changes, and installing anything that
+runs — even paused, even one click away — before you asked for it is not a reasonable
+default. A list of examples would also read as the hardware this plugin supports, which is
+the opposite of the point.
 
-**Try the "Shell command" example first.** Press its resume arrow and you should see a
-desktop notification with the current theme colour. It needs no hardware at all, so it
-proves the whole path — theme change, colour resolution, dispatch — is working before you
-own a single light. If that fires, anything that fires is a config problem, not a plugin
-problem.
+Until something is being driven, the panel offers three ways in:
 
-Then delete the examples that do not match your hardware, edit the one that does, and press
-its resume arrow. The file icon in the Devices header opens that file in your editor.
+- **Edit devices.json** — opens the file in your editor. The instructions are in it.
+- **Set up with my agent** — hands the job to whichever coding agent Omarchy is configured
+  for, with the entire config format in the prompt. Prefer this: an agent can look up the
+  right endpoint for hardware this plugin has never heard of and `curl` it to check the
+  light really changes before writing anything.
+- **Copy prompt** — the same text on your clipboard, for an agent you already have open.
 
-While nothing is being driven yet the panel also offers **Set up with my agent**, which hands
-the job to whichever coding agent you have configured in Omarchy, with the whole config
-format included in the prompt. It is worth preferring over doing it by hand: an agent can
-look up the right endpoint for hardware this plugin has never heard of and `curl` it to check
-the light actually changes before writing anything. The button disappears once a device is
-serving the theme.
+They disappear once a device is serving the theme.
 
 There is deliberately no device scanner. A scanner can only find hardware someone thought to
 support, which would quietly split the world into blessed devices and everything else. A URL
@@ -198,6 +196,21 @@ It lands in `devices.json` under `themes`:
 A theme you have never arranged falls back to each device's own `color` field, so a
 hand-written config still works on day one. `follow` is deliberately NOT per theme —
 pausing a light is about the light, not about which theme is active.
+
+## While the screen is locked
+
+Optional, and off unless you set it. `lockCommand` is run when the session locks and sent
+`SIGTERM` when it unlocks, so a long-running command can hold the lights for the duration —
+an idle animation, a dimmed state, everything off:
+
+```json
+"lockCommand": ["my-lock-lights"],
+"lockService": "omarchy.lock"
+```
+
+`lockService` is the id of the lock plugin to watch, and only matters if you cloned the
+stock one to customise your lock screen — check `omarchy plugin list` for your id. Without
+a `lockCommand` none of this runs at all: no service is resolved and nothing is polled.
 
 ## Bluetooth lights
 

@@ -34,25 +34,49 @@ Item {
 
   // ---- read ----
 
-  /// One example per way of reaching a light, all paused. The user deletes the rows that do
-  /// not match their hardware and unpauses the one that does — which is a far shorter path
-  /// than writing this file from scratch.
+  /// An EMPTY registry that documents itself.
+  ///
+  /// It deliberately ships no example devices. Examples are entries that run — an `exec`
+  /// executes on the user's machine on every theme change — and installing anything that
+  /// runs, on a stranger's machine, before they have asked for it is the wrong default.
+  /// Paused examples are only one click from running, and they read as a list of the
+  /// hardware this plugin supports, which is the opposite of the point.
+  ///
+  /// The instructions live under "//": JSON has no comments, but a key nobody reads is
+  /// indistinguishable from one, costs no parser, and survives every rewrite of the file
+  /// because it stays in rawDoc.
   function starterRegistry() {
     return {
-      devices: [
-        { name: "Home Assistant", follow: false, serves: "example",
-          url: "http://homeassistant.local:8123/api/services/light/turn_on",
-          method: "POST",
-          body: "{\"entity_id\":\"light.living_room\",\"rgb_color\":[{r},{g},{b}]}" },
-        { name: "WLED strip", follow: false, serves: "example",
-          url: "http://wled.local/json/state",
-          body: "{\"seg\":[{\"col\":[[{r},{g},{b}]]}]}" },
-        // omarchy's own sender, NOT notify-send: libnotify is only pulled in as a
-        // dependency of optional packages, so notify-send can be absent on a minimal
-        // install — and this is the example people are told to try first.
-        { name: "Shell command", follow: false, serves: "example",
-          exec: ["omarchy", "notification", "send", "Omalights", "theme colour is {color}"] }
-      ]
+      "//": [
+        "Omalights — every device listed here follows your Omarchy theme.",
+        "",
+        "A device is a name plus somewhere to send the colour:",
+        "  name    shown in the panel",
+        "  url     where to send it. no body = GET, with a body = POST",
+        "  body    request body",
+        "  method  override the HTTP method if you need to",
+        "  exec    argv array to run instead of an HTTP call",
+        "  color   which theme colour it follows (default: border)",
+        "  serves  what it renders, in your words, e.g. wallpaper",
+        "  follow  false to keep it listed but stop driving it",
+        "",
+        "Placeholders, substituted into url, body and every exec argument:",
+        "  {color} = rrggbb        {r} {g} {b} = 0-255",
+        "  any theme colour by name: {background} {foreground} {accent} {red} ...",
+        "",
+        "Anything reachable by an HTTP request or a shell command works —",
+        "Home Assistant, WLED, Hue, an ESP32 bridge, a keyboard, an e-ink panel.",
+        "",
+        "An exec entry runs a command on your machine on every theme change, so",
+        "read anything you paste from elsewhere before you set follow to true.",
+        "",
+        "The panel's \"Set up with my agent\" button hands this whole format to",
+        "your coding agent, which can work out your hardware's endpoint and test",
+        "it against the real device before writing the entry.",
+        "",
+        "Full documentation: https://github.com/williavs/omalights"
+      ],
+      devices: []
     }
   }
 

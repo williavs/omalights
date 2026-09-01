@@ -3,7 +3,7 @@
   "id": "io.github.williavs.theme-lights",
   "name": "Omalights",
   "version": "1.0.0",
-  "author": "willy",
+  "author": "William Van Sickle",
   "description": "Broadcasts the active theme's colours to every device in devices.json — any HTTP endpoint or shell command (Home Assistant, WLED, Hue, ESP32 bridges, keyboards, e-ink boards)",
   "kinds": [
     "service",

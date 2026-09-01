@@ -88,9 +88,12 @@ Item {
   // whenever the lock plugin loads after this one, which is decided by plugin load order.
   property var lockSvc: null
 
-  // The lock service has no fixed id — omarchy.lock is the stock one, and a user who cloned
-  // it to customise their lock screen has their own. Try the stock id first.
-  readonly property var lockServiceIds: ["omarchy.lock", "willy.lock"]
+  // The lock service has no fixed id. omarchy.lock is the stock one; anybody who cloned it
+  // to customise their lock screen has an id only they know, so it is configurable rather
+  // than guessed from a list this plugin cannot possibly keep up to date.
+  readonly property var lockServiceIds:
+    (core.rawDoc && core.rawDoc.lockService)
+      ? [String(core.rawDoc.lockService)] : ["omarchy.lock"]
 
   Timer {
     interval: 500
