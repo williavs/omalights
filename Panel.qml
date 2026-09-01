@@ -410,7 +410,10 @@ Panel {
           title: core.themeName || "Theme Lights"
           // Silent when everything is fine: the rows already show what each device does,
           // so the header only speaks when something needs attention.
-          meta: root.registryUnwritable ? "cannot save — check permissions"
+          // A config too big to read is refused, not truncated — so it has to say so here,
+          // or the user sees an empty list and no reason for it.
+          meta: core.registryTooLarge ? "devices.json too large — not loaded"
+              : root.registryUnwritable ? "cannot save — check permissions"
               : !root.haveDevices ? "no devices yet"
               : root.troubleCount > 0 ? root.troubleCount + " unreachable"
               : ""

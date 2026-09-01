@@ -39,8 +39,43 @@ function namedTokens(d) {
   return out
 }
 
-// Defensive: a hand-edited registry must never break the bar. A malformed entry is dropped
-// rather than thrown — silently, so a bad edit costs you one device, not the widget.
+// ---- limits ----
+//
+// The registry is hand-edited, pasted into from forums, and written by coding agents, and
+// every string in it ends up in a process argument. Bounds are enforced BEFORE anything is
+// parsed, queued or handed to a shell, so a malformed or hostile file costs a visible error
+// rather than an unbounded allocation or an argument list the kernel rejects.
+//
+// 256 KiB is far below the smallest ARG_MAX we target (2 MiB) and still absurdly generous:
+// a 64-device registry is a few KB.
+var LIMITS = {
+  bytes: 262144,
+  devices: 64,
+  name: 128,
+  url: 2048,
+  body: 8192,
+  method: 16,
+  color: 64,
+  serves: 64,
+  execArgs: 32,
+  execArg: 1024
+}
+
+/// Absent is fine; present-and-oversized is not.
+function within(v, max) {
+  return v === undefined || v === null || String(v).length <= max
+}
+
+function execWithin(exec) {
+  if (!Array.isArray(exec)) return true
+  if (exec.length > LIMITS.execArgs) return false
+  for (var i = 0; i < exec.length; i++)
+    if (!within(exec[i], LIMITS.execArg)) return false
+  return true
+}
+
+// Defensive: a hand-edited registry must never break the bar. A malformed or oversized entry
+// is dropped rather than thrown — silently, so a bad edit costs you one device, not the widget.
 function parse(text) {
   var out = []
   var doc
@@ -51,10 +86,18 @@ function parse(text) {
   }
   var list = Array.isArray(doc) ? doc : (doc && doc.devices)
   if (!Array.isArray(list)) return out
-  for (var i = 0; i < list.length; i++) {
+  for (var i = 0; i < list.length && out.length < LIMITS.devices; i++) {
     var d = list[i]
     if (!d || typeof d !== "object") continue
     if (!d.url && !(d.exec && d.exec.length)) continue
+    // Bounds first: every one of these strings becomes a process argument.
+    if (!within(d.name, LIMITS.name)) continue
+    if (!within(d.url, LIMITS.url)) continue
+    if (!within(d.body, LIMITS.body)) continue
+    if (!within(d.method, LIMITS.method)) continue
+    if (!within(d.color, LIMITS.color)) continue
+    if (!within(d.serves, LIMITS.serves)) continue
+    if (!execWithin(d.exec)) continue
     out.push({
       name: String(d.name || d.url || "light"),
       url: d.url ? String(d.url) : "",

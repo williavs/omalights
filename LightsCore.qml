@@ -21,6 +21,8 @@ Item {
   readonly property string themeDir: home + "/.local/state/omarchy/current/theme"
 
   property var rawDoc: ({})
+  /// The file on disk exceeds Devices.LIMITS.bytes, so it was neither parsed nor written.
+  property bool registryTooLarge: false
   property var devices: []
   property var palette: ({})
   property var hostIp: ({})
@@ -103,8 +105,11 @@ Item {
     // Everything the panel needs in one read. Uses omarchy's OWN palette resolver instead
     // of parsing colors.toml, and derives the window-border colour inline from the theme's
     // hyprland.lua — so the plugin depends on nothing outside a stock Omarchy install.
+    // head -c, not cat: one byte past the limit is enough to KNOW the file is too big
+    // without reading it. An unbounded read here would be an unbounded allocation driven by
+    // a file anyone can write.
     command: ["sh", "-c",
-      "cat " + core.registryPath + " 2>/dev/null; echo '@@P'; "
+      "head -c " + (Devices.LIMITS.bytes + 1) + " " + core.registryPath + " 2>/dev/null; echo '@@P'; "
       + "omarchy-theme-color --all 2>/dev/null; echo '@@T'; "
       + "grep -m1 active_border_color " + core.themeDir + "/hyprland.lua 2>/dev/null"
       + " | grep -m1 -oE '#[0-9a-fA-F]{6}'; echo '@@N'; "
@@ -117,11 +122,17 @@ Item {
         // First run: there is no registry at all. Writing a starter beats an empty panel
         // and a file path, because nobody should have to author this JSON from a blank
         // file. Every entry is paused, so nothing fires until the user enables one.
-        if (String(a[0] || "").trim() === "") {
+        var raw = String(a[0] || "")
+        // Over the limit: refuse the whole document rather than parse a truncated prefix,
+        // and latch it so nothing writes back over a file we never fully read.
+        core.registryTooLarge = raw.length > Devices.LIMITS.bytes
+        if (core.registryTooLarge) {
+          core.rawDoc = ({ devices: [] })
+        } else if (raw.trim() === "") {
           core.rawDoc = core.starterRegistry()
           core.persist()
         } else {
-          try { core.rawDoc = JSON.parse(a[0]) } catch (e) { core.rawDoc = ({ devices: [] }) }
+          try { core.rawDoc = JSON.parse(raw) } catch (e) { core.rawDoc = ({ devices: [] }) }
         }
         core.palette = Devices.palette(b[0] || "", c[0] || "")
         // Theme name first: the arrangement this theme remembers is layered on next.
@@ -216,11 +227,23 @@ Item {
 
   // ---- write ----
 
-  /// Atomic: a half-written registry would break the panel on its next open.
+  /// Atomic, and private: a half-written registry would break the panel on its next open,
+  /// and this file can hold device credentials — a Home Assistant token in a URL or body is
+  /// the normal case, not an exotic one. So the directory is forced to 0700 and the file to
+  /// 0600 on every write, tightening them even if they already existed world-readable.
+  /// `umask 077` covers the temp file before it has a name; `mv` carries its mode across.
   function persist() {
+    var doc = JSON.stringify(core.rawDoc, null, 2)
+    // Never write back a document we refused to read (that would truncate the user's file),
+    // and never hand the shell an argument larger than we were willing to hold.
+    if (core.registryTooLarge || doc.length > Devices.LIMITS.bytes) {
+      core.writeFailed()
+      return
+    }
     writeProc.command = ["sh", "-c",
-      'mkdir -p "$(dirname "$2")" && printf %s "$1" > "$2".tmp && mv "$2".tmp "$2"',
-      "_", JSON.stringify(core.rawDoc, null, 2), core.registryPath]
+      'd=$(dirname "$2") && mkdir -p "$d" && chmod 700 "$d" && umask 077 && '
+      + 'printf %s "$1" > "$2".tmp && chmod 600 "$2".tmp && mv "$2".tmp "$2"',
+      "_", doc, core.registryPath]
     writeProc.running = true
   }
   // A failed write must be visible: otherwise the panel shows a colour that never reached
