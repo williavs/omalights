@@ -27,6 +27,17 @@ a device — all paused, so nothing runs until you say so.
 Update later with `omarchy plugin update io.github.williavs.theme-lights`, remove with
 `omarchy plugin remove io.github.williavs.theme-lights`.
 
+## What it needs
+
+Nothing you do not already have. Every command it runs is either part of Omarchy itself
+(`omarchy`, `omarchy-theme-color`, `omarchy notification send`) or guaranteed on any Arch
+system: `curl` is a dependency of `pacman`, `wl-clipboard` is in Omarchy's base package list,
+and the rest is coreutils and glibc. It deliberately does **not** use `notify-send` — libnotify
+is only pulled in by optional packages and can be missing on a minimal install.
+
+Its shell snippets are POSIX, verified under `dash` as well as `bash`, so a system where
+`/bin/sh` is not bash behaves identically.
+
 ## Before you paste someone else's config
 
 **An `exec` entry runs a command on your machine every time the theme changes.** Plugins share

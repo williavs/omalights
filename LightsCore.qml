@@ -48,8 +48,11 @@ Item {
         { name: "WLED strip", follow: false, serves: "example",
           url: "http://wled.local/json/state",
           body: "{\"seg\":[{\"col\":[[{r},{g},{b}]]}]}" },
+        // omarchy's own sender, NOT notify-send: libnotify is only pulled in as a
+        // dependency of optional packages, so notify-send can be absent on a minimal
+        // install — and this is the example people are told to try first.
         { name: "Shell command", follow: false, serves: "example",
-          exec: ["notify-send", "theme colour is {color}"] }
+          exec: ["omarchy", "notification", "send", "Omalights", "theme colour is {color}"] }
       ]
     }
   }
