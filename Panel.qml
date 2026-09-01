@@ -177,7 +177,7 @@ Panel {
       core.rememberColor(name, colorName)
       root.commit()
       if (core.devices[i])
-        core.enqueue([{ dev: core.devices[i], hex: Devices.colorFor(core.devices[i], core.palette) }], false)
+        core.enqueueNow([{ dev: core.devices[i], hex: Devices.colorFor(core.devices[i], core.palette) }])
     })
   }
 
@@ -195,7 +195,7 @@ Panel {
       root.commit()
       // Resuming should catch the light up immediately, not wait for a theme change.
       if (on && core.devices[i])
-        core.enqueue([{ dev: core.devices[i], hex: Devices.colorFor(core.devices[i], core.palette) }], false)
+        core.enqueueNow([{ dev: core.devices[i], hex: Devices.colorFor(core.devices[i], core.palette) }])
     })
   }
 
@@ -271,18 +271,29 @@ Panel {
   /// to flash, and firing it anyway reported a healthy device as unreachable.
   function identify(dev) {
     if (!dev.takesColor) return
-    core.enqueue([{ dev: dev, hex: "ffffff" }], false)
+    // One light can be mid-flash at a time. Pressing a second bulb inside the flash window
+    // used to overwrite the first light's pending restore, leaving it stuck white — and
+    // pressing several bulbs quickly is exactly how you identify a light.
+    if (identifyTimer.pending && identifyTimer.pending.name !== dev.name) identifyTimer.restore()
+    core.enqueueNow([{ dev: dev, hex: "ffffff" }])
     identifyTimer.pending = dev
     identifyTimer.restart()
   }
+  /// The light currently mid-flash. Its dot shows white for as long as the light does, so
+  /// pressing the bulb visibly does something — the button itself has only a hover state,
+  /// and the pointer is already hovering at the moment you click it.
+  readonly property string flashingName:
+    identifyTimer.pending ? String(identifyTimer.pending.name) : ""
+
   Timer {
     id: identifyTimer
     interval: 650
     property var pending: null
-    onTriggered: {
-      if (pending) core.enqueue([{ dev: pending, hex: Devices.colorFor(pending, core.palette) }], false)
+    function restore() {
+      if (pending) core.enqueueNow([{ dev: pending, hex: Devices.colorFor(pending, core.palette) }])
       pending = null
     }
+    onTriggered: identifyTimer.restore()
   }
 
   // Only while the panel is actually on screen. The service holds its own LightsCore and
@@ -312,6 +323,11 @@ Panel {
     function rename(from: string, to: string): string {
       for (var i = 0; i < core.devices.length; i++)
         if (core.devices[i].name === from) { root.renameDevice(i, to); return "ok" }
+      return "no such device"
+    }
+    function identify(name: string): string {
+      for (var i = 0; i < core.devices.length; i++)
+        if (core.devices[i].name === name) { root.identify(core.devices[i]); return "ok" }
       return "no such device"
     }
     function follow(name: string): string {
@@ -583,6 +599,7 @@ Panel {
                   offline: lightRow.modelData.host !== "" && core.hostUp[lightRow.modelData.host] === false
                   expanded: root.openRow === lightRow.index
                   renaming: root.renamingRow === lightRow.index
+                  flashing: root.flashingName === lightRow.modelData.name
 
                   onPaletteToggled: root.openRow = (root.openRow === lightRow.index ? -1 : lightRow.index)
                   onColorPicked: function (name) { root.assign(lightRow.index, name); root.openRow = -1 }

@@ -213,6 +213,8 @@ Lights that already sit behind a hub (Hue, Home Assistant, WLED) need none of th
 - `.local` hostnames are resolved once per session and reused. An mDNS lookup costs about
   5 seconds *every* call versus 0.1s by IP, which would otherwise leave the room lagging
   half a minute behind a theme change.
-- Lights are driven one at a time. Several can sit behind a single microcontroller, and
-  concurrent requests will starve its HTTP server.
+- Sends are serialised **per destination**, not globally. Several lights can sit behind one
+  microcontroller and concurrent requests starve its HTTP server, so devices sharing a host
+  take their turn — but a slow shell command has no reason to hold up a lamp, and doesn't.
+  Anything you do in the panel jumps ahead of background broadcast work on its own device.
 - A malformed entry is skipped rather than thrown, so a bad edit cannot break the bar.

@@ -24,6 +24,7 @@ Column {
   property bool offline: false          // its host did not answer the last reachability probe
   property bool expanded: false         // palette open beneath it
   property bool renaming: false         // name is being edited in place
+  property bool flashing: false         // mid-identify: the light itself is white right now
 
   // ---- outputs ----
   signal paletteToggled()
@@ -77,7 +78,11 @@ Column {
       // room for the hover ring, which is wider than the dot
       anchors.leftMargin: Style.space(7)
       anchors.verticalCenter: parent.verticalCenter
-      color: (row.failed || row.offline) ? "transparent" : "#" + row.hex
+      // While the light is flashing white, so is its dot — the press has to show somewhere,
+      // and the dot is the one thing on the row that already means "this light's colour".
+      color: (row.failed || row.offline) ? "transparent"
+        : (row.flashing ? "white" : "#" + row.hex)
+      Behavior on color { ColorAnimation { duration: 90 } }
       border.width: row.expanded ? 2 : 1
       border.color: (row.failed || row.offline) ? Color.urgent
         : (row.expanded ? row.foreground : Qt.darker("#" + row.hex, 1.5))
@@ -123,6 +128,7 @@ Column {
       height: Style.space(17)
 
       Text {
+        id: nameLabel
         anchors.fill: parent
         verticalAlignment: Text.AlignVCenter
         visible: !row.renaming
@@ -133,8 +139,15 @@ Column {
         font.pixelSize: Style.font.bodySmall
         opacity: row.device.follow ? 1 : 0.5
       }
+      // Only as wide as the name actually drawn. Filling the slot turned the whole gap
+      // between a short name and its detail text into an invisible rename target, so
+      // clicking a row anywhere near the middle dropped you into an edit field.
+      // contentWidth is the UNELIDED width, hence the clamp.
       MouseArea {
-        anchors.fill: parent
+        anchors.left: parent.left
+        anchors.top: parent.top
+        anchors.bottom: parent.bottom
+        width: Math.min(nameLabel.contentWidth, nameSlot.width)
         visible: !row.renaming
         cursorShape: Qt.IBeamCursor
         onClicked: row.renameStarted()
@@ -198,7 +211,7 @@ Column {
       tooltipText: "Flash " + row.device.name + " to identify it"
       foreground: row.foreground
       fontFamily: row.fontFamily
-      opacity: rowHover.containsMouse ? 1 : 0.25
+      opacity: rowHover.containsMouse || row.flashing ? 1 : 0.25
       Behavior on opacity { NumberAnimation { duration: 90 } }
       onClicked: row.identifyRequested()
     }

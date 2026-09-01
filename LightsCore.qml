@@ -30,7 +30,6 @@ Item {
 
   signal loaded()
   signal sendFinished(string name, bool ok)
-  signal drained()
   signal writeFailed()
 
   // ---- read ----
@@ -157,9 +156,17 @@ Item {
   // including a 404, proves the box is alive, so this deliberately drops curl's -f.
   property var hostUp: ({})
 
+  // Every panel click does a load, and a load used to probe — so clicking around fired a
+  // request at every device, racing the colour send that same click asked for. Reachability
+  // does not change on a click. The cost of the window is that a device which comes back up
+  // keeps being skipped until it expires.
+  property double lastProbe: 0
+
   function probeHosts() {
+    if (Date.now() - core.lastProbe < 15000) return
     var targets = Devices.probeTargetsOf(core.devices, core.hostIp)
     if (targets.length === 0) return
+    core.lastProbe = Date.now()
     var args = targets.map(function (t) { return t.url + "|" + t.host })
     probeProc.command = ["sh", "-c",
       'for a in "$@"; do url=${a%%|*}; name=${a#*|}; '
@@ -201,19 +208,68 @@ Item {
 
   // ---- send ----
   //
-  // Strictly one at a time. Several lights can sit behind a single microcontroller, and
-  // firing concurrent requests at one of those starves its HTTP server — the failure that
-  // made the lamp bridge look broken. Sequential also means a theme switch mid-broadcast
-  // cannot interleave two colours.
+  // There is exactly one reason to serialise sends: several lights can sit behind a single
+  // microcontroller, and concurrent requests starve its HTTP server — the failure that made
+  // the lamp bridge look broken. That is a fact about a DESTINATION, so it is enforced per
+  // destination: one lane per host, plus one per exec device, since a command's real target
+  // cannot be known from here.
+  //
+  // Lanes run independently, which is all the hardware ever required. A lamp waits for the
+  // lamp beside it on the same bridge and for nothing else. Measured, a keyboard animation
+  // is 5.3s and an e-ink repaint 4.8s; under one shared queue those sat in front of a lamp
+  // flash the user had just clicked for.
 
-  property var queue: []
-  property bool sending: false
+  Component { id: laneComp; SendLane {} }
+  property var lanes: ({})
 
-  /// items: [{ dev, hex }]. `replace` drops anything still pending, which is what a new
-  /// theme wants; the panel appends instead so a flash is not swallowed.
+  function keyOf(dev) { return dev.host || ("exec:" + dev.name) }
+
+  function laneFor(key) {
+    if (!core.lanes[key]) {
+      var l = laneComp.createObject(core)
+      l.finished.connect(core.sendFinished)
+      core.lanes[key] = l
+    }
+    return core.lanes[key]
+  }
+
+  /// items: [{ dev, hex }] -> { laneKey: [{ name, cmd }] }. Resolving argv here keeps every
+  /// decision needing the palette, the host cache or reachability in one place, and leaves
+  /// the lane a dumb runner.
+  function group(items) {
+    var m = ({})
+    for (var i = 0; i < items.length; i++) {
+      var dev = items[i].dev
+      // A device whose host did not answer is skipped rather than waited on.
+      if (dev.host && core.hostUp[dev.host] === false) {
+        core.sendFinished(dev.name, false)
+        continue
+      }
+      var cmd = Devices.argv(dev, items[i].hex, core.hostIp, core.palette)
+      if (!cmd) continue
+      var k = core.keyOf(dev)
+      if (!m[k]) m[k] = []
+      m[k].push({ name: dev.name, cmd: cmd })
+    }
+    return m
+  }
+
+  /// Background work — a theme broadcast, Unify, Spread. `replace` drops anything still
+  /// pending, including on lanes this batch never mentions: otherwise a light dropped from
+  /// the registry keeps its stale send.
   function enqueue(items, replace) {
-    core.queue = replace ? items : core.queue.concat(items)
-    if (!core.sending) { core.sending = true; core.step() }
+    var byLane = core.group(items)
+    if (replace === true)
+      for (var stale in core.lanes)
+        if (!byLane[stale]) core.lanes[stale].enqueue([], true)
+    for (var k in byLane) core.laneFor(k).enqueue(byLane[k], replace === true)
+  }
+
+  /// A send someone is watching happen. It goes to the front of its OWN lane, so traffic to
+  /// a different device never holds it up.
+  function enqueueNow(items) {
+    var byLane = core.group(items)
+    for (var k in byLane) core.laneFor(k).enqueueNow(byLane[k])
   }
 
   function enqueueFollowers(replace) {
@@ -224,59 +280,4 @@ Item {
     core.enqueue(items, replace === true)
   }
 
-  function step() {
-    if (core.queue.length === 0) {
-      core.sending = false
-      core.drained()
-      return
-    }
-    var item = core.queue[0]
-    core.queue = core.queue.slice(1)
-    // A device whose host just failed to answer gets skipped rather than waited on. On a
-    // desk where every device is independent, waiting out each dead one's full timeout
-    // delays the live ones for nothing.
-    if (item.dev.host && core.hostUp[item.dev.host] === false) {
-      core.sendFinished(item.dev.name, false)
-      Qt.callLater(core.step)
-      return
-    }
-    var cmd = Devices.argv(item.dev, item.hex, core.hostIp, core.palette)
-    if (!cmd) { core.step(); return }
-    core.sendingName = item.dev.name
-    sendProc.command = cmd
-    sendProc.running = true
-    sendWatchdog.restart()
-  }
-
-  // onExited is the only thing that advances the queue, and a process that fails to START
-  // never emits it — which would leave `sending` true and the queue silently dead for every
-  // device, permanently. Longer than curl's -m 4 and exec's timeout 15, so it only fires
-  // when something has genuinely gone wrong rather than merely slow.
-  property bool abandoned: false
-  Timer {
-    id: sendWatchdog
-    interval: 20000
-    onTriggered: {
-      if (sendProc.running) {
-        core.abandoned = true
-        sendProc.signal(9)          // its exit will advance the queue the normal way
-      } else {
-        core.sendFinished(core.sendingName, false)
-        core.step()
-      }
-    }
-  }
-
-  // Sends are strictly sequential, so exactly one process object is ever in flight —
-  // building and destroying one per device was allocation churn for no benefit.
-  property string sendingName: ""
-  Process {
-    id: sendProc
-    onExited: function (code) {
-      sendWatchdog.stop()
-      core.sendFinished(core.sendingName, code === 0 && !core.abandoned)
-      core.abandoned = false
-      Qt.callLater(core.step)
-    }
-  }
 }
