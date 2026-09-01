@@ -108,12 +108,17 @@ Item {
     // head -c, not cat: one byte past the limit is enough to KNOW the file is too big
     // without reading it. An unbounded read here would be an unbounded allocation driven by
     // a file anyone can write.
+    // Paths are ARGUMENTS ($1..$4), not spliced into the script. They derive from $HOME
+    // rather than from the registry, so this is consistency with the rule rather than a
+    // live hole — but one shape, everywhere, is what makes the rule auditable.
     command: ["sh", "-c",
-      "head -c " + (Devices.LIMITS.bytes + 1) + " " + core.registryPath + " 2>/dev/null; echo '@@P'; "
+      "head -c $1 -- \"$2\" 2>/dev/null; echo '@@P'; "
       + "omarchy-theme-color --all 2>/dev/null; echo '@@T'; "
-      + "grep -m1 active_border_color " + core.themeDir + "/hyprland.lua 2>/dev/null"
+      + "grep -m1 active_border_color -- \"$3/hyprland.lua\" 2>/dev/null"
       + " | grep -m1 -oE '#[0-9a-fA-F]{6}'; echo '@@N'; "
-      + "cat " + core.home + "/.local/state/omarchy/current/theme.name 2>/dev/null"]
+      + "cat -- \"$4\" 2>/dev/null",
+      "_", String(Devices.LIMITS.bytes + 1), core.registryPath, core.themeDir,
+      core.home + "/.local/state/omarchy/current/theme.name"]
     stdout: StdioCollector {
       onStreamFinished: {
         var a = String(text).split("@@P")
