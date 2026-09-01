@@ -33,8 +33,14 @@ system: `curl` is a dependency of `pacman`, `wl-clipboard` is in Omarchy's base 
 and the rest is coreutils and glibc. It deliberately does **not** use `notify-send` — libnotify
 is only pulled in by optional packages and can be missing on a minimal install.
 
-Its shell snippets are POSIX, verified under `dash` as well as `bash`, so a system where
-`/bin/sh` is not bash behaves identically.
+Its shell snippets contain no bashisms — `shellcheck -s sh` passes clean on every one — so a
+system where `/bin/sh` is not bash behaves identically. They do use `head -c`, which is a
+coreutils extension rather than POSIX `head`; coreutils is a required Arch package, and
+busybox implements it too.
+
+The registry can hold a device credential — a Home Assistant token normally lives in the URL
+or body of an entry — so its directory is kept at `0700` and the file at `0600`, re-applied
+on every write.
 
 ## Before you paste someone else's config
 

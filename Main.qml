@@ -23,9 +23,12 @@ Item {
   // The message goes in as an ARGUMENT, never concatenated into the script. Device names
   // come from devices.json, and inside a double-quoted shell string $(...) still runs — so
   // a device named `foo$(...)` executed its own name the moment that device failed to send.
+  // umask for the same reason persist() sets a mode: this is the plugin's other file, and a
+  // world-readable log of which devices exist and when they failed is not something to
+  // create by accident. It carries no URLs or credentials by design — only names and status.
   function log(m) {
     Quickshell.execDetached(["sh", "-c",
-      'printf "%s %s\\n" "$(date +%T)" "$1" >> "$2"',
+      'umask 077; printf "%s %s\\n" "$(date +%T)" "$1" >> "$2"',
       "_", String(m), root.home + "/.cache/theme-lights-plugin.log"])
   }
 
