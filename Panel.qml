@@ -60,7 +60,7 @@ Panel {
     + "  exec    argv array to run instead of an HTTP call\n"
     + "  color   which theme colour it follows (default \"border\")\n"
     + "  serves  what it renders, in plain words, e.g. \"wallpaper\"\n"
-    + "  follow  false to list it but not drive it\n\n"
+    + "  follow  true to drive it; an entry without it stays paused until resumed in the panel\n\n"
     + "Placeholders substituted into url, body and every exec argument:\n"
     + "  {color} = rrggbb, {r} {g} {b} = decimal 0-255 of this device's colour.\n"
     + "  Any theme colour by name too: {background} {foreground} {accent} {red} etc.\n"
@@ -68,8 +68,9 @@ Panel {
     + "no colour picker.\n\n"
     + "Please ask me what hardware I want to add, work out the correct endpoint for it "
     + "(Home Assistant, WLED, Hue, an ESP32 bridge, a shell command, anything reachable), "
-    + "TEST it with curl so we know it really changes the light, then add the entry with "
-    + "\"follow\": true. Keep the existing entries and the \"themes\" block untouched."
+    + "TEST it with curl so we know it really changes the light, then add the entry. Leave "
+    + "\"follow\" out: a new entry starts paused and I will resume it from the panel after "
+    + "reading it. Keep the existing entries and the \"themes\" block untouched."
 
   /// Launch it in the user's configured agent.
   function setupWithAgent() {
@@ -706,8 +707,8 @@ Panel {
             width: parent.width
             wrapMode: Text.WordWrap
             text: root.haveDevices
-              ? "Nothing is being driven yet. Those are examples — edit the file, or let "
-                + "your coding agent work out the endpoint for your hardware and test it."
+              ? "Nothing is being driven yet: every entry starts paused. Read what it runs, "
+                + "then press ▶ on it — or let your coding agent add and test a device."
               : "Let your coding agent work out the endpoint for your hardware and test it "
                 + "against the real device before writing anything."
             color: root.fg

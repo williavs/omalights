@@ -129,6 +129,8 @@ Column {
 
       Text {
         id: nameLabel
+        // Config-derived text is never rich text: a name is a name, not markup.
+        textFormat: Text.PlainText
         anchors.fill: parent
         verticalAlignment: Text.AlignVCenter
         visible: !row.renaming
@@ -170,6 +172,7 @@ Column {
 
     Text {
       id: detail
+      textFormat: Text.PlainText
       anchors.right: pauseBtn.left
       anchors.rightMargin: Style.spacing.md
       anchors.verticalCenter: parent.verticalCenter

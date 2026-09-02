@@ -2,6 +2,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 import qs.Commons
+import "Devices.js" as Devices
 
 // Headless service: broadcast the theme's colours whenever the theme changes, and hand the
 // keyboard to the lock animation while the session is locked.
@@ -59,19 +60,32 @@ Item {
   //
   // A command the user configures, never a hardcoded path — a path in one person's
   // ~/.local/bin is a switch wired to a binary nobody else has. Absent `lockCommand`,
-  // locking does nothing.
-  readonly property var lockCommand:
-    (core.rawDoc && Array.isArray(core.rawDoc.lockCommand)) ? core.rawDoc.lockCommand : []
+  // locking does nothing. Bounded exactly like a device's exec (argument count and length)
+  // before it can become argv.
+  readonly property var lockCommand: {
+    var c = core.rawDoc ? core.rawDoc.lockCommand : null
+    return (Array.isArray(c) && c.length > 0 && Devices.execWithin(c)) ? c.map(String) : []
+  }
 
+  // The lock command has no deadline of its own on purpose: it runs for exactly as long as
+  // the session is locked. The deadline is on teardown. setsid makes it a process-group
+  // leader, so unlock TERMs the whole group — children included — and KILLs whatever
+  // ignored that 5s later. The pgid is taken before the leader can exit, so a straggler
+  // stays addressable after it.
   Process { id: lockCanvas }
 
   onLockedChanged: {
     log("locked=" + locked)
     if (root.lockCommand.length === 0) return
     if (locked) {
-      if (!lockCanvas.running) { lockCanvas.command = root.lockCommand; lockCanvas.running = true }
+      if (!lockCanvas.running) {
+        lockCanvas.command = ["setsid"].concat(root.lockCommand)
+        lockCanvas.running = true
+      }
     } else if (lockCanvas.running) {
-      lockCanvas.signal(15)
+      Quickshell.execDetached(["sh", "-c",
+        'kill -TERM -- "-$1"; sleep 5; kill -KILL -- "-$1" 2>/dev/null',
+        "_", String(lockCanvas.processId)])
     }
   }
 

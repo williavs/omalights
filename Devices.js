@@ -98,13 +98,19 @@ function parse(text) {
     if (!within(d.color, LIMITS.color)) continue
     if (!within(d.serves, LIMITS.serves)) continue
     if (!execWithin(d.exec)) continue
+    // A URL is http(s) or it is not a device. curl also speaks file://, scp:// and more, and
+    // a pasted entry must not be able to turn a colour send into a read of the local disk.
+    if (d.url && !/^https?:\/\//i.test(d.url)) continue
+    if (d.method && !/^[A-Za-z]+$/.test(d.method)) continue
     out.push({
       name: String(d.name || d.url || "light"),
       url: d.url ? String(d.url) : "",
       body: d.body ? String(d.body) : "",
       method: d.method ? String(d.method) : "",
       exec: Array.isArray(d.exec) ? d.exec.map(String) : null,
-      follow: d.follow !== false,
+      // Paused unless the entry says otherwise. A pasted recipe is executable, and nothing
+      // in it runs until the user has read it and pressed resume — which writes follow:true.
+      follow: d.follow === true,
       color: d.color ? String(d.color) : "border",
       // Some targets take a colour; others (an e-ink repaint, a wallpaper setter) read the
       // whole palette themselves and ignore what we pass. Inferred from whether the entry
@@ -273,18 +279,18 @@ function applyHosts(url, hostMap) {
 }
 
 // -f so an HTTP error status becomes a non-zero exit instead of a silent success.
+//
+// Every string here came from the registry, so each sits where curl can only read it as
+// data: --data-raw rather than -d (to -d, a body beginning with @ names a local file to
+// upload), and the URL after --, so a filled-in URL beginning with - is not an option. The
+// scheme was checked at parse time. The outer timeout is added by the lane that runs this.
 function argv(dev, hex, hostMap, pal) {
-  // Sends are sequential, so ONE hung command would stall every device behind it forever
-  // and the plugin would simply look dead. curl already self-limits with -m; an arbitrary
-  // user command cannot be trusted to, so it gets an outer bound.
-  if (dev.exec)
-    return ["timeout", "15"].concat(
-      dev.exec.map(function (a) { return fill(a, hex, pal) }))
+  if (dev.exec) return dev.exec.map(function (a) { return fill(a, hex, pal) })
   if (!dev.url) return null
   var cmd = ["curl", "-fsS", "-m", "4"]
   var method = dev.method || (dev.body ? "POST" : "GET")
   if (method !== "GET") cmd.push("-X", method)
-  cmd.push(fill(applyHosts(dev.url, hostMap || {}), hex, pal))
-  if (dev.body) cmd.push("-d", fill(dev.body, hex, pal))
+  if (dev.body) cmd.push("--data-raw", fill(dev.body, hex, pal))
+  cmd.push("--", fill(applyHosts(dev.url, hostMap || {}), hex, pal))
   return cmd
 }

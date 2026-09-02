@@ -29,8 +29,10 @@ Update later with `omarchy plugin update io.github.williavs.theme-lights`, remov
 
 Nothing you do not already have. Every command it runs is either part of Omarchy itself
 (`omarchy`, `omarchy-theme-color`) or guaranteed on any Arch system: `curl` is a dependency
-of `pacman`, `wl-clipboard` is in Omarchy's base package list, and the rest is coreutils and
-glibc. It writes no log file of its own — `journalctl --user | grep theme-lights` is the log.
+of `pacman`, `wl-clipboard` and `python` are in Omarchy's base package list, and the rest is
+coreutils and glibc. Python is used for exactly one thing — writing the registry, below —
+because it is the one job a shell cannot do safely. It writes no log file of its own —
+`journalctl --user | grep theme-lights` is the log.
 
 Its shell snippets contain no bashisms — `shellcheck -s sh` passes clean on every one — so a
 system where `/bin/sh` is not bash behaves identically. They do use `head -c`, which is a
@@ -39,10 +41,12 @@ busybox implements it too.
 
 The registry can hold a device credential — a Home Assistant token normally lives in the URL
 or body of an entry — so its directory is kept at `0700` and the file at `0600`, re-applied
-on every write. The write goes through a random `mktemp` file and an atomic rename, and a
-symlink at either the directory or the file is refused rather than followed — so if you manage
-that path with a symlinking dotfiles tool (stow, for instance), keep it a real directory; chezmoi
-copies and is fine.
+on every write. The write is done by `registry-write.py`: it opens the directory once,
+checks through that descriptor that it is yours, and creates a random `0600` temp file and
+renames it into place relative to that same descriptor — so nothing can be swapped in
+between a check and its use. A symlink at either the directory or the file is refused
+rather than followed, so if you manage that path with a symlinking dotfiles tool (stow, for
+instance), keep it a real directory; chezmoi copies and is fine.
 
 ## Before you paste someone else's config
 
@@ -131,7 +135,7 @@ Edit `~/.config/io.github.williavs.theme-lights/devices.json`. A light is a **na
 | `exec` | run a command instead of an HTTP call |
 | `color` | which theme colour to follow (default `border`) |
 | `serves` | what this device renders, in your words — `wallpaper`, `icons`, `bar logo` |
-| `follow` | set `false` to keep a light in the list but stop driving it |
+| `follow` | `true` to drive it. A new entry stays paused until you set this or press ▶ in the panel |
 
 `serves` exists because the plugin can infer which theme *values* a command reads, but never
 what it *draws* with them. A board repainting the wallpaper and a board drawing icons look
@@ -236,4 +240,10 @@ Lights that already sit behind a hub (Hue, Home Assistant, WLED) need none of th
   microcontroller and concurrent requests starve its HTTP server, so devices sharing a host
   take their turn — but a slow shell command has no reason to hold up a lamp, and doesn't.
   Anything you do in the panel jumps ahead of background broadcast work on its own device.
-- A malformed entry is skipped rather than thrown, so a bad edit cannot break the bar.
+- A malformed entry is skipped rather than thrown, so a bad edit cannot break the bar. A
+  `url` must be `http://` or `https://`; anything else is not a device.
+- A body is sent as data, never read from a file: `@/some/path` goes over the wire as those
+  characters, and a URL that begins with `-` is a URL, not a curl option.
+- Every send has 15 seconds, then its whole process group gets `TERM`, then `KILL` 5 seconds
+  later. `lockCommand` runs for as long as the session is locked and is torn down the same
+  way on unlock, so a helper it spawned does not outlive the lock.

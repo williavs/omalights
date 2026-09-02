@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 
 import QtQuick
+import Quickshell
 import Quickshell.Io
 
 // One destination, one command at a time.
@@ -52,22 +53,28 @@ Item {
     var job = lane.queue[0]
     lane.queue = lane.queue.slice(1)
     lane.sendingName = job.name
-    proc.command = job.cmd
+    // timeout in front of EVERY job. One hung command would otherwise stall this destination
+    // forever (curl self-limits with -m 4; an arbitrary user command cannot be trusted to).
+    // -k KILLs 5s after the TERM, for a command that ignores TERM — and timeout makes the
+    // job a process-group leader, so the whole group, children included, is what gets
+    // signalled: by timeout itself, and by the watchdog below.
+    proc.command = ["timeout", "-k", "5", "15"].concat(job.cmd)
     proc.running = true
     watchdog.restart()
   }
 
   // onExited is the only thing that advances a lane, and a process that fails to START
-  // never emits it — which would leave this destination silently dead forever. Longer than
-  // curl's -m 4 and exec's timeout 15, so it only fires when something has genuinely gone
-  // wrong rather than merely slow.
+  // never emits it — which would leave this destination silently dead forever. 15s plus the
+  // 5s kill-after is the most timeout itself allows, so this only fires when something has
+  // genuinely gone wrong rather than merely slow.
   Timer {
     id: watchdog
-    interval: 20000
+    interval: 25000
     onTriggered: {
       if (proc.running) {
         lane.abandoned = true
-        proc.signal(9)              // its exit advances the lane the normal way
+        // The group, not just the leader; its exit advances the lane the normal way.
+        Quickshell.execDetached(["kill", "-KILL", "--", "-" + proc.processId])
       } else {
         lane.finished(lane.sendingName, false)
         lane.step()

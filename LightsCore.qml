@@ -60,7 +60,8 @@ Item {
         "  exec    argv array to run instead of an HTTP call",
         "  color   which theme colour it follows (default: border)",
         "  serves  what it renders, in your words, e.g. wallpaper",
-        "  follow  false to keep it listed but stop driving it",
+        "  follow  true to drive it. A new entry stays paused until you set this",
+        "          or press resume in the panel",
         "",
         "Placeholders, substituted into url, body and every exec argument:",
         "  {color} = rrggbb        {r} {g} {b} = 0-255",
@@ -111,14 +112,17 @@ Item {
     // Paths are ARGUMENTS ($1..$4), not spliced into the script. They derive from $HOME
     // rather than from the registry, so this is consistency with the rule rather than a
     // live hole — but one shape, everywhere, is what makes the rule auditable.
-    command: ["sh", "-c",
+    // Every producer is capped in bytes before its output reaches the long-lived shell, and
+    // the whole read has a deadline: the resolver takes ~20ms, so 10s only ever fires on a
+    // wedged producer, and a wedged producer must not wedge the bar.
+    command: ["timeout", "-k", "5", "10", "sh", "-c",
       // Only a regular file is read. A planted FIFO would block this read forever and the
       // plugin would simply never load; a planted symlink would read something else as config.
       "{ [ ! -e \"$2\" ] || { [ ! -L \"$2\" ] && [ -f \"$2\" ]; }; } && head -c $1 -- \"$2\" 2>/dev/null; echo '@@P'; "
-      + "omarchy-theme-color --all 2>/dev/null; echo '@@T'; "
+      + "omarchy-theme-color --all 2>/dev/null | head -c 65536; echo '@@T'; "
       + "grep -m1 active_border_color -- \"$3/hyprland.lua\" 2>/dev/null"
-      + " | grep -m1 -oE '#[0-9a-fA-F]{6}'; echo '@@N'; "
-      + "cat -- \"$4\" 2>/dev/null",
+      + " | grep -m1 -oE '#[0-9a-fA-F]{6}' | head -c 64; echo '@@N'; "
+      + "head -c 256 -- \"$4\" 2>/dev/null",
       "_", String(Devices.LIMITS.bytes + 1), core.registryPath, core.themeDir,
       core.home + "/.local/state/omarchy/current/theme.name"]
     stdout: StdioCollector {
@@ -162,7 +166,10 @@ Item {
     var want = Devices.hostsOf(core.devices).filter(function (h) { return !core.hostIp[h] })
     core.pendingHosts = want
     if (want.length === 0) { core.probeHosts(); return }
-    hostProc.command = ["sh", "-c", 'for h in "$@"; do getent hosts "$h" & done; wait', "_"]
+    // Bounded like every other producer: a deadline on the whole batch and a byte cap on
+    // what comes back (64 hosts is a few KB).
+    hostProc.command = ["timeout", "-k", "5", "15", "sh", "-c",
+      '{ for h in "$@"; do getent hosts "$h" & done; wait; } | head -c 16384', "_"]
       .concat(want)
     hostProc.running = true
   }
@@ -210,10 +217,10 @@ Item {
     if (targets.length === 0) return
     core.lastProbe = Date.now()
     var args = targets.map(function (t) { return t.url + "|" + t.host })
-    probeProc.command = ["sh", "-c",
-      'for a in "$@"; do url=${a%%|*}; name=${a#*|}; '
-      + 'if curl -s -m 2 -o /dev/null "$url"; then echo "$name up"; '
-      + 'else echo "$name down"; fi & done; wait', "_"].concat(args)
+    probeProc.command = ["timeout", "-k", "5", "15", "sh", "-c",
+      '{ for a in "$@"; do url=${a%%|*}; name=${a#*|}; '
+      + 'if curl -s -m 2 -o /dev/null -- "$url"; then echo "$name up"; '
+      + 'else echo "$name down"; fi & done; wait; } | head -c 16384', "_"].concat(args)
     probeProc.running = true
   }
 
@@ -234,38 +241,47 @@ Item {
 
   // ---- write ----
 
-  /// Atomic, private, and not redirectable. This file can hold device credentials — a Home
-  /// Assistant token in a URL or body is the normal case — and a plugin runs as the user, so
-  /// anything else running as the user could pre-plant a symlink or FIFO at a predictable temp
-  /// path and redirect or block the write. So:
-  ///   - the temp file is created by mktemp: O_EXCL, random name, 0600. Nothing can be waiting
-  ///     at a name that does not exist yet.
-  ///   - a symlink at the directory or the destination is refused rather than followed.
-  ///   - the final step is rename(2), which is atomic and replaces whatever inode is at the
-  ///     destination — it never writes through it.
-  ///   - the directory is forced to 0700 on every write, tightening one that already existed.
-  /// A shell cannot anchor to a directory descriptor, so the directory check and use are not
-  /// one operation; the window is the same user racing itself, which is the boundary here.
+  /// Private, atomic, and anchored. This file can hold device credentials — a Home Assistant
+  /// token in a URL or body is the normal case — and a plugin runs as the user, so anything
+  /// else running as the user could race the write: swap the directory for a symlink between
+  /// a check and its use, pre-plant a FIFO at a predictable temp name, redirect the rename.
+  /// A shell cannot hold a directory open, so the write is done by registry-write.py: it
+  /// opens the directory ONCE (O_NOFOLLOW, ownership checked and 0700 applied through that
+  /// descriptor), creates a random O_EXCL 0600 temp file relative to it, and renames
+  /// relative to it. The document goes in on stdin, so the helper bounds it in bytes rather
+  /// than the kernel bounding it per argument. A symlink at the destination is refused rather
+  /// than silently replaced — the stow case.
+  readonly property string writer:
+    Qt.resolvedUrl("registry-write.py").toString().replace(/^file:\/\//, "")
+  property string pendingDoc: ""
+
   function persist() {
     var doc = JSON.stringify(core.rawDoc, null, 2)
-    // Never write back a document we refused to read (that would truncate the user's file),
-    // and never hand the shell an argument larger than we were willing to hold.
+    // Never write back a document we refused to read: that would truncate the user's file.
     if (core.registryTooLarge || doc.length > Devices.LIMITS.bytes) {
       core.writeFailed()
       return
     }
-    writeProc.command = ["sh", "-c",
-      'd=$(dirname "$2") && { [ ! -L "$d" ] && [ ! -L "$2" ] || exit 3; } && '
-      + 'mkdir -p "$d" && chmod 700 "$d" && umask 077 && '
-      + 't=$(mktemp "$d/.devices.XXXXXX") && printf %s "$1" > "$t" && mv -f -- "$t" "$2"',
-      "_", doc, core.registryPath]
+    // One write at a time. A persist that lands while the previous one is still running is
+    // held and written after it, so a quick pair of clicks cannot lose the later state.
+    if (writeProc.running) { core.pendingDoc = doc; return }
+    core.write(doc)
+  }
+  function write(doc) {
+    writeProc.command = ["python3", core.writer, core.registryPath, String(Devices.LIMITS.bytes)]
+    writeProc.stdinEnabled = true
     writeProc.running = true
+    writeProc.write(doc)
+    writeProc.stdinEnabled = false
   }
   // A failed write must be visible: otherwise the panel shows a colour that never reached
   // the file, and you find out on the next restart.
   Process {
     id: writeProc
-    onExited: function (code) { if (code !== 0) core.writeFailed() }
+    onExited: function (code) {
+      if (code !== 0) core.writeFailed()
+      if (core.pendingDoc) { var d = core.pendingDoc; core.pendingDoc = ""; core.write(d) }
+    }
   }
 
   // ---- send ----
