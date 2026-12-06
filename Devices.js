@@ -259,7 +259,7 @@ function hostsOf(devices) {
   return out
 }
 
-/// Parses `getent hosts` output ("192.0.2.10  lamp-bridge.local") into {name: ip}.
+/// Parses "ip name" lines (one IPv4 per host, from `getent ahostsv4`) into {name: ip}.
 function parseHosts(text) {
   var map = {}
   var lines = String(text).split("\n")

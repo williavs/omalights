@@ -169,7 +169,7 @@ Item {
     // Bounded like every other producer: a deadline on the whole batch and a byte cap on
     // what comes back (64 hosts is a few KB).
     hostProc.command = ["timeout", "-k", "5", "15", "sh", "-c",
-      '{ for h in "$@"; do getent hosts "$h" & done; wait; } | head -c 16384', "_"]
+      '{ for h in "$@"; do getent ahostsv4 "$h" | { read ip _; [ -n "$ip" ] && echo "$ip $h"; } & done; wait; } | head -c 16384', "_"]
       .concat(want)
     hostProc.running = true
   }
