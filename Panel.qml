@@ -393,7 +393,7 @@ Panel {
     open: root.opened
     focusTarget: keyCatcher
     contentWidth: panel.fittedContentWidth(Style.space(300))
-    contentHeight: panel.fittedContentHeight(column.implicitHeight, Style.space(400))
+    contentHeight: panel.fittedContentHeight(column.implicitHeight)   // as tall as the screen allows
 
     PanelKeyCatcher {
       id: keyCatcher
@@ -579,7 +579,9 @@ Panel {
           Flickable {
             id: listScroll
             width: parent.width
-            height: Math.min(listBody.implicitHeight, Style.space(200))
+            // Show every light when the screen has room; scroll only when it does not. A fixed cap hid new lights below the fold.
+            readonly property real room: (panel.availableCardHeight > 0 ? panel.availableCardHeight : Style.space(600)) - Style.space(160)
+            height: Math.min(listBody.implicitHeight, Math.max(Style.space(200), room))
             contentWidth: width
             contentHeight: listBody.implicitHeight
             clip: true

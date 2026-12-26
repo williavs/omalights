@@ -42,7 +42,7 @@ Column {
   readonly property string source:
     device.serves ? device.serves
       : device.takesColor ? device.color
-      : (device.tokens.length ? device.tokens.join(" + ") : "whole theme")
+      : (device.tokens.length ? (device.tokens.length > 2 ? device.tokens.length + " colours" : device.tokens.join(" + ")) : "whole theme")
 
   // One line per light. A two-line row cost ~40px each, so six lights filled the panel and
   // everything after them had to be scrolled to.
