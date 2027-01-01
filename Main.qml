@@ -1,13 +1,13 @@
 import QtQuick
 import Quickshell
 import Quickshell.Io
-import qs.Commons
+import qs.Commons as Commons
 import "Devices.js" as Devices
 
 // Headless service: broadcast the theme's colours whenever the theme changes, and hand the
 // keyboard to the lock animation while the session is locked.
 //
-//  - Color.accent changes at the `applyTheme` IPC (START of omarchy-theme-set)
+//  - Commons.Color.accent changes at the `applyTheme` IPC (START of omarchy-theme-set)
 //  - lock state: the lock plugin's service exposes `locked`; we bind to it via
 //    shell.serviceFor() when reachable, else poll the documented `omarchy-shell lock
 //    isLocked` IPC every 2s. Locked -> lock-lights runs until unlock (SIGTERM restores).
@@ -44,9 +44,9 @@ Item {
   }
 
   Connections {
-    target: Color
+    target: Commons.Color
     function onAccentChanged() {
-      var a = String(Color.accent)
+      var a = String(Commons.Color.accent)
       if (!root.armed) { root.armed = true; root.lastAccent = a; return }
       if (a === root.lastAccent) return
       root.lastAccent = a
@@ -140,7 +140,7 @@ Item {
 
   Component.onCompleted: {
     root.armed = true
-    root.lastAccent = String(Color.accent)
+    root.lastAccent = String(Commons.Color.accent)
     log("loaded lockSvc=" + (root.lockSvc ? "service" : "null->poll"))
     if (root.lockSvc) root.locked = root.lockSvc.locked
     // Warm the host cache at startup so the FIRST theme change is already fast.

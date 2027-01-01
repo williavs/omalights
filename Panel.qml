@@ -4,6 +4,7 @@ import QtQuick
 import Quickshell
 import Quickshell.Io
 import qs.Commons
+import qs.Commons as Commons
 import qs.Ui
 import "Devices.js" as Devices
 
@@ -22,7 +23,8 @@ Panel {
   implicitWidth: button.implicitWidth
   implicitHeight: button.implicitHeight
 
-  readonly property color fg: bar ? bar.foreground : Color.foreground
+  readonly property color fg: bar ? bar.foreground : Commons.Color.foreground
+  readonly property bool vertical: bar ? bar.vertical : false
   readonly property string fontFamily: bar ? bar.fontFamily : Style.font.family
 
   property var results: ({})
@@ -309,7 +311,7 @@ Panel {
   // second full reload — registry, palette, host resolution, reachability probes — for a
   // panel nobody was looking at.
   Connections {
-    target: Color
+    target: Commons.Color
     enabled: root.opened
     function onAccentChanged() { refreshTimer.restart() }
   }
@@ -370,13 +372,10 @@ Panel {
     width: Math.max(5, Style.bar.iconCanvas * 0.4)
     height: width
     radius: width / 2
-    // Top edge, not bottom: the shell draws its open-panel mark on the module's INNER
-    // edge, centred and 55% of the slot wide. The top-right corner is outside that mark
-    // whether the bar is horizontal (mark along the bottom) or vertical (mark centred
-    // down the side), so the swatch never fights it.
-    anchors.right: button.right
+    // The shell's open-panel mark sits on the slot's inner edge. Top-right clears it
+    // on top and right bars; a left bar puts the mark on the right, so move to top-left.
+    x: root.vertical && root.bar.position === "left" ? Style.spacing.sm : button.width - width - Style.spacing.sm
     anchors.top: button.top
-    anchors.rightMargin: Style.spacing.sm
     anchors.topMargin: Style.spacing.sm
     color: "#" + root.borderHex
     border.width: 1
@@ -635,7 +634,7 @@ Panel {
               opacity: listScroll.contentY > 2 ? 1 : 0
               Behavior on opacity { NumberAnimation { duration: 140 } }
               gradient: Gradient {
-                GradientStop { position: 0.0; color: Color.popups.background }
+                GradientStop { position: 0.0; color: Commons.Color.popups.background }
                 GradientStop { position: 1.0; color: "transparent" }
               }
             }
@@ -648,7 +647,7 @@ Panel {
               Behavior on opacity { NumberAnimation { duration: 140 } }
               gradient: Gradient {
                 GradientStop { position: 0.0; color: "transparent" }
-                GradientStop { position: 1.0; color: Color.popups.background }
+                GradientStop { position: 1.0; color: Commons.Color.popups.background }
               }
             }
             Rectangle {
@@ -691,7 +690,7 @@ Panel {
             width: parent.width
             wrapMode: Text.WrapAnywhere
             text: "~/.config/io.github.williavs.theme-lights/devices.json"
-            color: Color.accent
+            color: Commons.Color.accent
             font.family: root.fontFamily
             font.pixelSize: Style.font.caption
           }

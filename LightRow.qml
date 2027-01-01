@@ -3,6 +3,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import Quickshell
 import qs.Commons
+import qs.Commons as Commons
 import qs.Ui
 
 // One light in the list: its colour, its name, and the three things you can do to it.
@@ -17,7 +18,7 @@ Column {
   required property var device          // parsed registry entry
   property var palette: ({})            // theme colour name -> hex
   property var swatches: []             // pickable colour names, in display order
-  property color foreground: Color.foreground
+  property color foreground: Commons.Color.foreground
   property string fontFamily: Style.font.family
   property string hex: "888888"         // the colour this light resolves to
   property bool failed: false           // last send to it did not succeed
@@ -84,7 +85,7 @@ Column {
         : (row.flashing ? "white" : "#" + row.hex)
       Behavior on color { ColorAnimation { duration: 90 } }
       border.width: row.expanded ? 2 : 1
-      border.color: (row.failed || row.offline) ? Color.urgent
+      border.color: (row.failed || row.offline) ? Commons.Color.urgent
         : (row.expanded ? row.foreground : Qt.darker("#" + row.hex, 1.5))
       opacity: row.device.follow ? 1 : 0.3
       Behavior on opacity { NumberAnimation { duration: 120 } }
@@ -182,7 +183,7 @@ Column {
           : row.failed ? "unreachable"
           : row.offline ? "offline"
           : row.source
-      color: row.failed || row.offline ? Color.urgent : row.foreground
+      color: row.failed || row.offline ? Commons.Color.urgent : row.foreground
       elide: Text.ElideRight
       font.family: row.fontFamily
       font.pixelSize: Style.font.caption
